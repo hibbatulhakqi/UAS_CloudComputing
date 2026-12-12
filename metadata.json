@@ -1,0 +1,6 @@
+{
+  "name": "EduCloud Storage — Simulasi Object & Bucket Storage Akademik",
+  "description": "Aplikasi simulasi infrastruktur Cloud Storage (Bucket Storage) berbasis web untuk pengelolaan dokumen akademik perguruan tinggi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
