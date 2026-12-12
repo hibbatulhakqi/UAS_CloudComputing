@@ -37,12 +37,22 @@ function handleApiError(res: express.Response, error: unknown, fallbackStatus = 
   res.status(fallbackStatus).json({ error: message });
 }
 
-async function startServer() {
-  // Ensure pre-seeded 5 buckets + folders + valid files exist on boot
-  const seedResult = await seedDefaultStorage(false);
-  console.log(
-    `[EduCloud] Storage ready at ${getStorageRoot()} (${seedResult.buckets} buckets, ${seedResult.folders} folders, ${seedResult.files} files)`
-  );
+let seedPromise: Promise<unknown> | null = null;
+
+async function ensureSeededOnce() {
+  if (!seedPromise) {
+    seedPromise = seedDefaultStorage(false).then((seedResult) => {
+      console.log(
+        `[EduCloud] Storage ready at ${getStorageRoot()} (${seedResult.buckets} buckets, ${seedResult.folders} folders, ${seedResult.files} files)`
+      );
+      return seedResult;
+    });
+  }
+  return seedPromise;
+}
+
+export async function createApp(options: { mountStatic?: boolean } = {}) {
+  await ensureSeededOnce();
 
   const app = express();
   app.set('trust proxy', true);
@@ -361,29 +371,47 @@ async function startServer() {
     res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
   });
 
-  // Mount Vite dev middleware in development or serve static dist/ in production
+  const shouldMountStatic = options.mountStatic !== false;
   const isProd = process.env.NODE_ENV === 'production';
-  if (!isProd) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+
+  if (shouldMountStatic) {
+    if (!isProd) {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distDir = path.resolve(process.cwd(), 'dist');
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[EduCloud] Server running on http://0.0.0.0:${PORT} (${isProd ? 'production' : 'development'})`);
-  });
+  return app;
 }
 
-startServer().catch((err) => {
-  console.error('[EduCloud] Fatal server error:', err);
-  process.exit(1);
-});
+const isMainEntry =
+  typeof process !== 'undefined' &&
+  Array.isArray(process.argv) &&
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
+
+if (isMainEntry && process.env.VERCEL !== '1') {
+  createApp({ mountStatic: true })
+    .then((app) => {
+      const isProd = process.env.NODE_ENV === 'production';
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(
+          `[EduCloud] Server running on http://0.0.0.0:${PORT} (${isProd ? 'production' : 'development'})`
+        );
+      });
+    })
+    .catch((err) => {
+      console.error('[EduCloud] Fatal server error:', err);
+      process.exit(1);
+    });
+}

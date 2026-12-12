@@ -26,8 +26,13 @@ export const MIME_BY_EXT: Record<string, string> = {
 };
 
 export function getStorageRoot(): string {
-  const configured = process.env.STORAGE_ROOT || './storage_data';
-  return path.resolve(process.cwd(), configured);
+  if (process.env.STORAGE_ROOT) {
+    return path.resolve(process.cwd(), process.env.STORAGE_ROOT);
+  }
+  if (process.env.VERCEL === '1') {
+    return '/tmp/educloud_storage';
+  }
+  return path.resolve(process.cwd(), './storage_data');
 }
 
 export function getObjectsBaseDir(): string {
